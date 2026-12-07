@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>羅馬字轉假名（漢文訓讀版）</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font-family: "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: #f5f6f8; color: #1f2329;
+  }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .col { flex: 1 1 380px; display: flex; flex-direction: column; }
+  label { font-size: 13px; color: #555; margin-bottom: 6px; }
+  textarea {
+    width: 100%; min-height: 320px; resize: vertical;
+    padding: 12px; border: 1px solid #d0d3d9; border-radius: 8px;
+    font-size: 15px; line-height: 1.7; background: #fff;
+    font-family: "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  textarea:focus { outline: none; border-color: #3370ff; }
+  .btns { margin-top: 16px; display: flex; gap: 10px; }
+  button {
+    padding: 10px 18px; border: none; border-radius: 8px;
+    font-size: 14px; cursor: pointer; background: #3370ff; color: #fff;
+  }
+  button.ghost { background: #eef1f5; color: #1f2329; }
+  .hint { margin-top: 12px; font-size: 12px; color: #777; line-height: 1.8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>羅馬字轉假名（漢文訓讀版）</h1>
+  <div class="row">
+    <div class="col">
+      <label for="inp">輸入框（羅馬字原文）</label>
+      <textarea id="inp" placeholder="例：孤之有ruha[2]孔明[1]，猶ho‹goto›«ki»[2]魚之有ruga[1re]水也。"></textarea>
+    </div>
+    <div class="col">
+      <label for="out">輸出框（轉換結果）</label>
+      <textarea id="out" readonly placeholder="轉換結果：孤之有ルハ[二]孔明[一]，猶ホ‹ごと›«キ»[二]魚之有ルガ[一レ]水也"></textarea>
+    </div>
+  </div>
+  <div class="btns">
+    <button id="convert">轉換</button>
+    <button id="copy" class="ghost">複製結果</button>
+    <button id="clear" class="ghost">清空</button>
+  </div>
+  <div class="hint">
+    規則：<code>( )</code>、<code>‹ ›</code> 內部羅馬字轉平假名；<code>[ ]</code> 內部走方括號對照表；<code>« »</code> 內部羅馬字轉片假名；其餘裸羅馬字轉片假名；<code>-</code> 轉為訓讀連結符 <code>㆐</code>（U+3190）。可以很方便地排版漢文訓讀。也可以用於輸入日語。
+  </div>
+</div>
+
+<script>
+// ===== 平假名表（黑本式），拗音在前，保證最長匹配 =====
+const hiraOrder = [
+  'kya','kyu','kyo','gya','gyu','gyo','sha','shu','sho','ja','ju','jo',
+  'cha','chu','cho','nya','nyu','nyo','hya','hyu','hyo','bya','byu','byo',
+  'pya','pyu','pyo','mya','myu','myo','rya','ryu','ryo',
+  'ka','ki','ku','ke','ko','ga','gi','gu','ge','go','sa','shi','su','se','so',
+  'za','ji','zu','ze','zo','ta','chi','tsu','te','to','da','di','du','de','do',
+  'na','ni','nu','ne','no','ha','hi','fu','he','ho','ba','bi','bu','be','bo',
+  'pa','pi','pu','pe','po','ma','mi','mu','me','mo','ya','yu','yo','ra','ri','ru','re','ro',
+  'wa','wi','we','wo','n','a','i','u','e','o'
+];
+const hira = {
+  kya:'きゃ',kyu:'きゅ',kyo:'きょ',gya:'ぎゃ',gyu:'ぎゅ',gyo:'ぎょ',
+  sha:'しゃ',shu:'しゅ',sho:'しょ',ja:'じゃ',ju:'じゅ',jo:'じょ',
+  cha:'ちゃ',chu:'ちゅ',cho:'ちょ',nya:'にゃ',nyu:'にゅ',nyo:'にょ',
+  hya:'ひゃ',hyu:'ひゅ',hyo:'ひょ',bya:'びゃ',byu:'びゅ',byo:'びょ',
+  pya:'ぴゃ',pyu:'ぴゅ',pyo:'ぴょ',mya:'みゃ',myu:'みゅ',myo:'みょ',
+  rya:'りゃ',ryu:'りゅ',ryo:'りょ',
+  ka:'か',ki:'き',ku:'く',ke:'け',ko:'こ',ga:'が',gi:'ぎ',gu:'ぐ',ge:'げ',go:'ご',
+  sa:'さ',shi:'し',su:'す',se:'せ',so:'そ',za:'ざ',ji:'じ',zu:'ず',ze:'ぜ',zo:'ぞ',
+  ta:'た',chi:'ち',tsu:'つ',te:'て',to:'と',da:'だ',di:'ぢ',du:'づ',de:'で',do:'ど',
+  na:'な',ni:'に',nu:'ぬ',ne:'ね',no:'の',ha:'は',hi:'ひ',fu:'ふ',he:'へ',ho:'ほ',
+  ba:'ば',bi:'び',bu:'ぶ',be:'べ',bo:'ぼ',pa:'ぱ',pi:'ぴ',pu:'ぷ',pe:'ぺ',po:'ぽ',
+  ma:'ま',mi:'み',mu:'む',me:'め',mo:'も',ya:'や',yu:'ゆ',yo:'よ',
+  ra:'ら',ri:'り',ru:'る',re:'れ',ro:'ろ',wa:'わ',wi:'ゐ',we:'ゑ',wo:'を',n:'ん',
+  a:'あ',i:'い',u:'う',e:'え',o:'お'
+};
+
+// ===== 片假名表 =====
+const kataOrder = [
+  'kya','kyu','kyo','gya','gyu','gyo','sha','shu','sho','ja','ju','jo',
+  'cha','chu','cho','nya','nyu','nyo','hya','hyu','hyo','bya','byu','byo',
+  'pya','pyu','pyo','mya','myu','myo','rya','ryu','ryo',
+  'ka','ki','ku','ke','ko','ga','gi','gu','ge','go','sa','shi','su','se','so',
+  'za','ji','zu','ze','zo','ta','chi','tsu','te','to','da','di','du','de','do',
+  'na','ni','nu','ne','no','ha','hi','fu','hu','he','ho','ba','bi','bu','be','bo',
+  'pa','pi','pu','pe','po','ma','mi','mu','me','mo','ya','yu','yo','ra','ri','ru','re','ro',
+  'wa','wi','we','wo','n','a','i','u','e','o'
+];
+const kata = {
+  kya:'キャ',kyu:'キュ',kyo:'キョ',gya:'ギャ',gyu:'ギュ',gyo:'ギョ',
+  sha:'シャ',shu:'シュ',sho:'ショ',ja:'ジャ',ju:'ジュ',jo:'ジョ',
+  cha:'チャ',chu:'チュ',cho:'チョ',nya:'ニャ',nyu:'ニュ',nyo:'ニョ',
+  hya:'ヒャ',hyu:'ヒュ',hyo:'ヒョ',bya:'ビャ',byu:'ビュ',byo:'ビョ',
+  pya:'ピャ',pyu:'ピュ',pyo:'ピョ',mya:'ミャ',myu:'ミュ',myo:'ミョ',
+  rya:'リャ',ryu:'リュ',ryo:'リョ',
+  ka:'カ',ki:'キ',ku:'ク',ke:'ケ',ko:'コ',ga:'ガ',gi:'ギ',gu:'グ',ge:'ゲ',go:'ゴ',
+  sa:'サ',shi:'シ',su:'ス',se:'セ',so:'ソ',za:'ザ',ji:'ジ',zu:'ズ',ze:'ゼ',zo:'ゾ',
+  ta:'タ',chi:'チ',tsu:'ツ',te:'テ',to:'ト',da:'ダ',di:'ヂ',du:'ヅ',de:'デ',do:'ド',
+  na:'ナ',ni:'ニ',nu:'ヌ',ne:'ネ',no:'ノ',ha:'ハ',hi:'ヒ',fu:'フ',hu:'フ',he:'ヘ',ho:'ホ',
+  ba:'バ',bi:'ビ',bu:'ブ',be:'ベ',bo:'ボ',pa:'パ',pi:'ピ',pu:'プ',pe:'ペ',po:'ポ',
+  ma:'マ',mi:'ミ',mu:'ム',me:'メ',mo:'モ',ya:'ヤ',yu:'ユ',yo:'ヨ',
+  ra:'ラ',ri:'リ',ru:'ル',re:'レ',ro:'ロ',wa:'ワ',wi:'ヰ',we:'ヱ',wo:'ヲ',n:'ン',
+  a:'ア',i:'イ',u:'ウ',e:'エ',o:'オ'
+};
+
+// ===== 方括號對照表 =====
+const bracketOrder = ['re','1','2','3','4','5','6','7','8','9','j','y','b','d','s','z','x'];
+const bracket = {
+  re:'レ',
+  1:'一',2:'二',3:'三',4:'四',5:'五',6:'六',7:'七',8:'八',9:'九',
+  j:'甲',y:'乙',b:'丙',d:'丁',
+  s:'上',z:'中',x:'下'
+};
+
+// 括號分組
+const PAREN_OPEN  = ['(', '‹'];   // 平假名
+const PAREN_CLOSE = [')', '›'];
+const SQUARE_OPEN = ['['];        // 方括號對照表
+const SQUARE_CLOSE= [']'];
+const GUILLEMET_OPEN = ['«'];     // 片假名
+const GUILLEMET_CLOSE= ['»'];
+
+function matchLongest(str, pos, order, map) {
+  for (const k of order) {
+    if (pos + k.length <= str.length && str.substr(pos, k.length) === k) {
+      return { val: map[k], len: k.length };
+    }
+  }
+  return null;
+}
+
+function convert(raw) {
+  let out = '';
+  let state = 'normal'; // normal | paren | square | guillemet
+  let i = 0;
+  while (i < raw.length) {
+    const c = raw[i];
+
+    if (PAREN_OPEN.includes(c)) {
+      out += c; state = 'paren'; i++; continue;
+    }
+    if (PAREN_CLOSE.includes(c)) {
+      out += c; state = 'normal'; i++; continue;
+    }
+    if (SQUARE_OPEN.includes(c)) {
+      out += c; state = 'square'; i++; continue;
+    }
+    if (SQUARE_CLOSE.includes(c)) {
+      out += c; state = 'normal'; i++; continue;
+    }
+    if (GUILLEMET_OPEN.includes(c)) {
+      out += c; state = 'guillemet'; i++; continue;
+    }
+    if (GUILLEMET_CLOSE.includes(c)) {
+      out += c; state = 'normal'; i++; continue;
+    }
+    if (c === '-') {
+      out += '㆐'; i++; continue;
+    }
+
+    if (state === 'paren') {
+      if (/[a-z]/.test(c)) {
+        const m = matchLongest(raw, i, hiraOrder, hira);
+        if (m) { out += m.val; i += m.len; } else { out += c; i++; }
+      } else { out += c; i++; }
+    } else if (state === 'square') {
+      if (/[a-z0-9]/.test(c)) {
+        const m = matchLongest(raw, i, bracketOrder, bracket);
+        if (m) { out += m.val; i += m.len; } else { out += c; i++; }
+      } else { out += c; i++; }
+    } else { // normal 與 guillemet 都走片假名
+      if (/[a-z]/.test(c)) {
+        const m = matchLongest(raw, i, kataOrder, kata);
+        if (m) { out += m.val; i += m.len; } else { out += c; i++; }
+      } else { out += c; i++; }
+    }
+  }
+  return out;
+}
+
+const inp = document.getElementById('inp');
+const out = document.getElementById('out');
+document.getElementById('convert').onclick = () => {
+  out.value = convert(inp.value);
+};
+document.getElementById('copy').onclick = async () => {
+  if (!out.value) return;
+  try { await navigator.clipboard.writeText(out.value); }
+  catch (e) { out.select(); document.execCommand('copy'); }
+};
+document.getElementById('clear').onclick = () => { inp.value=''; out.value=''; };
+inp.addEventListener('input', () => out.value = convert(inp.value));
+</script>
+</body>
+</html>

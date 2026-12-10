@@ -167,6 +167,9 @@ function convert(raw) {
     if (c === '-') {
       out += '㆐'; i++; continue;
     }
+    if (c === '~') {
+      out += '〻'; i++; continue;
+    }
 
     if (state === 'paren') {
       if (/[a-z]/.test(c)) {
